@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Family Bank</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h1, h2 { color: #2c3e50; text-align: center; }
+        input, select, button { width: 100%; padding: 12px; margin: 10px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; font-size: 16px; }
+        button { background: #27ae60; color: white; border: none; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #219653; }
+        button.danger { background: #c0392b; }
+        button.danger:hover { background: #a83226; }
+        .hidden { display: none; }
+        .card { background: #f8f9fa; border-left: 5px solid #27ae60; padding: 15px; margin: 15px 0; border-radius: 4px; }
+        .log-box { background: #222; color: #00ff00; font-family: monospace; padding: 15px; border-radius: 6px; height: 150px; overflow-y: auto; font-size: 13px; }
+        .logout-btn { background: #7f8c8d; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🏦 PiggyBank Local</h1>
+    <p style="text-align:center; color: #7f8c8d;">GitHub-Powered Family Ledger</p>
+    <hr>
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen">
+        <h2>Member Login</h2>
+        <input type="text" id="login-username" placeholder="Username">
+        <input type="password" id="login-pin" placeholder="4-Digit PIN" maxlength="4">
+        <button onclick="handleLogin()">Login</button>
+    </div>
+
+    <!-- ADMIN DASHBOARD -->
+    <div id="admin-dashboard" class="hidden">
+        <h2>Admin Dashboard</h2>
+        <div class="card">
+            <h3>System Actions</h3>
+            <button onclick="showSection('manage-users')">👥 Manage Users (Add/Delete)</button>
+            <button onclick="showSection('update-balances')">💰 Update Member Balances</button>
+            <button onclick="showSection('view-logs')">📜 View Messages & Logs</button>
+        </div>
+        <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- MEMBER DASHBOARD -->
+    <div id="member-dashboard" class="hidden">
+        <h2>Welcome, <span id="user-greeting"></span>!</h2>
+        <div class="card">
+            <h3>Your Balance</h3>
+            <h1 style="color: #27ae60; margin: 5px 0;">$<span id="user-balance">0</span></h1>
+        </div>
+
+        <h3>Actions</h3>
+        <input type="number" id="action-amount" placeholder="Amount ($)">
+        <button onclick="submitMemberAction('Deposit Notification')">📢 Notify Admin of Deposit</button>
+        <button style="background: #2980b9;" onclick="submitMemberAction('Loan Request')">💸 Request a Loan</button>
+        
+        <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+
+    <!-- SUB-SECTIONS (ADMIN ONLY) -->
+    <div id="manage-users" class="hidden">
+        <h3>👥 Manage Family Members</h3>
+        <input type="text" id="new-username" placeholder="New Username">
+        <input type="password" id="new-pin" placeholder="Set PIN" maxlength="4">
+        <button onclick="addUser()">➕ Add Member</button>
+        <hr>
+        <select id="delete-user-list"><option>Select User to Remove</option></select>
+        <button class="danger" onclick="deleteUser()">❌ Remove Member</button>
+        <button class="logout-btn" onclick="showSection('admin-dashboard')">⬅️ Back to Dash</button>
+    </div>
+
+    <div id="update-balances" class="hidden">
+        <h3>💰 Adjust Ledger Balance</h3>
+        <select id="balance-user-list"></select>
+        <input type="number" id="balance-amount" placeholder="New Balance Amount ($)">
+        <button onclick="updateBalance()">💾 Save New Balance</button>
+        <button class="logout-btn" onclick="showSection('admin-dashboard')">⬅️ Back to Dash</button>
+    </div>
+
+    <div id="view-logs" class="hidden">
+        <h3>📜 Family Activity & Requests</h3>
+        <div class="log-box" id="log-container"></div>
+        <button class="logout-btn" onclick="showSection('admin-dashboard')">⬅️ Back to Dash</button>
+    </div>
+
+</div>
+
+<script>
+// Mock Local Database (In your live app, you would fetch/save this JSON to GitHub via API)
+let db = {
+    members: [
+        { username: "admin", pin: "1234", role: "admin", balance: 0 },
+        { username: "uncle_bob", pin: "5555", role: "member", balance: 250 },
+        { username: "cousin_sarah", pin: "9999", role: "member", balance: 50 }
+    ],
+    activity_log: [
+        "[System] Bank initialized with 3 default accounts."
+    ]
+};
+
+let currentUser = null;
+
+// Routing logic
+function showScreen(screenId) {
+    ['login-screen', 'admin-dashboard', 'member-dashboard', 'manage-users', 'update-balances', 'view-logs'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+    });
+    document.getElementById(screenId).classList.remove('hidden');
+}
+
+function showSection(sectionId) {
+    showScreen(sectionId);
+    if(sectionId === 'manage-users' || sectionId === 'update-balances') {
+        populateUserDropdowns();
+    }
+    if(sectionId === 'view-logs') {
+        renderLogs();
+    }
+}
+
+// Authentication
+function handleLogin() {
+    const userIn = document.getElementById('login-username').value.trim();
+    const pinIn = document.getElementById('login-pin').value.trim();
+
+    const found = db.members.find(m => m.username.toLowerCase() === userIn.toLowerCase() && m.pin === pinIn);
+
+    if (found) {
+        currentUser = found;
+        if (found.role === 'admin') {
+            showScreen('admin-dashboard');
+        } else {
+            document.getElementById('user-greeting').innerText = found.username;
+            document.getElementById('user-balance').innerText = found.balance;
+            showScreen('member-dashboard');
+        }
+    } else {
+        alert("Invalid Username or PIN!");
+    }
+}
+
+function logout() {
+    currentUser = null;
+    document.getElementById('login-username').value = '';
+    document.getElementById('login-pin').value = '';
+    showScreen('login-screen');
+}
+
+// Dropdown Sync
+function populateUserDropdowns() {
+    const delList = document.getElementById('delete-user-list');
+    const balList = document.getElementById('balance-user-list');
+    delList.innerHTML = '<option value="">-- Choose Member --</option>';
+    balList.innerHTML = '<option value="">-- Choose Member --</option>';
+
+    db.members.forEach(m => {
+        if(m.role !== 'admin') {
+            let opt1 = document.createElement('option');
+            opt1.value = m.username; opt1.innerText = m.username;
+            delList.appendChild(opt1);
+
+            let opt2 = document.createElement('option');
+            opt2.value = m.username; opt2.innerText = `${m.username} (Current: $${m.balance})`;
+            balList.appendChild(opt2);
+        }
+    });
+}
+
+// Admin Actions
+function addUser() {
+    const user = document.getElementById('new-username').value.trim();
+    const pin = document.getElementById('new-pin').value.trim();
+    
+    if(!user || pin.length < 4) return alert("Please provide a username and a 4-digit PIN.");
+    if(db.members.find(m => m.username === user)) return alert("User already exists!");
+
+    db.members.push({ username: user, pin: pin, role: "member", balance: 0 });
+    db.activity_log.unshift(`[Admin] Added new member: ${user}`);
+    
+    alert(`Success! User ${user} added.`);
+    document.getElementById('new-username').value = '';
+    document.getElementById('new-pin').value = '';
+    showSection('admin-dashboard');
+}
+
+function deleteUser() {
+    const user = document.getElementById('delete-user-list').value;
+    if(!user) return alert("Select a user to remove.");
+
+    db.members = db.members.filter(m => m.username !== user);
+    db.activity_log.unshift(`[Admin] Removed member: ${user}`);
+    
+    alert(`User ${user} has been removed.`);
+    showSection('admin-dashboard');
+}
+
+function updateBalance() {
+    const user = document.getElementById('balance-user-list').value;
+    const amt = parseFloat(document.getElementById('balance-amount').value);
+
+    if(!user || isNaN(amt)) return alert("Please select a user and input a valid amount.");
+
+    let target = db.members.find(m => m.username === user);
+    target.balance = amt;
+    db.activity_log.unshift(`[Admin] Adjusted ${user}'s ledger balance to $${amt}`);
+
+    alert(`Updated balance for ${user}.`);
+    document.getElementById('balance-amount').value = '';
+    showSection('admin-dashboard');
+}
+
+function renderLogs() {
+    const container = document.getElementById('log-container');
+    container.innerHTML = db.activity_log.map(log => `<div>${log}</div>`).join('');
+}
+
+// Member Actions
+function submitMemberAction(type) {
+    const amt = parseFloat(document.getElementById('action-amount').value);
+    if(isNaN(amt) || amt <= 0) return alert("Please enter a valid amount.");
+
+    db.activity_log.unshift(`[${type}] ${currentUser.username} submitted a claim for $${amt}`);
+    alert("Request forwarded to Admin updates successfully!");
+    document.getElementById('action-amount').value = '';
+}
+</script>
+</body>
+</html>
