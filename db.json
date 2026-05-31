@@ -1,0 +1,10 @@
+{
+  "members": [
+    { "username": "admin", "pin": "1234", "role": "admin", "balance": 0 },
+    { "username": "uncle_bob", "pin": "5555", "role": "member", "balance": 250 },
+    { "username": "cousin_sarah", "pin": "9999", "role": "member", "balance": 50 }
+  ],
+  "activity_log": [
+    "Bank initialized."
+  ]
+}
